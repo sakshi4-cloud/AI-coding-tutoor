@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Personal onboarding profile and aggregated learning progress for an AI Code Tutor student.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Student display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "qualification": {
+          "type": "string",
+          "description": "Educational qualification.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "academicYear": {
+          "type": "string",
+          "description": "Current academic year or stage.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "experienceLevel": {
+          "type": "string",
+          "description": "Self-assessed programming experience level.",
+          "enum": ["Complete Beginner", "Beginner", "Intermediate", "Advanced"]
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Primary programming language.",
+          "enum": ["Java", "Python", "C", "C++", "JavaScript"]
+        },
+        "learningGoals": {
+          "type": "string",
+          "description": "Student learning objectives.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "learningPace": {
+          "type": "string",
+          "description": "Preferred teaching pace.",
+          "enum": ["Gentle & Thorough", "Balanced", "Accelerated"]
+        },
+        "completedTopics": {
+          "type": "array",
+          "description": "Bounded list of completed curriculum topic IDs (max 120)."
+        },
+        "solvedProblemIds": {
+          "type": "array",
+          "description": "Bounded list of solved practice problem IDs (max 150)."
+        },
+        "attemptedProblemIds": {
+          "type": "array",
+          "description": "Bounded list of attempted practice problem IDs (max 150)."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current consecutive learning streak in days."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "description": "ISO calendar date YYYY-MM-DD of last recorded activity.",
+          "maxLength": 20
+        },
+        "totalRuns": {
+          "type": "integer",
+          "description": "Total code executions recorded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "qualification",
+        "academicYear",
+        "experienceLevel",
+        "preferredLanguage",
+        "learningGoals",
+        "learningPace",
+        "completedTopics",
+        "solvedProblemIds",
+        "attemptedProblemIds",
+        "streakDays",
+        "lastActiveDate",
+        "totalRuns",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningActivity": {
+      "title": "LearningActivity",
+      "description": "Individual timestamped learning activity event for a student.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner student UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "lesson_completed",
+            "problem_solved",
+            "problem_attempted",
+            "code_executed",
+            "debug_session",
+            "logic_session",
+            "interview_completed",
+            "doubt_asked"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "type", "title", "detail", "language", "createdAt"]
+    },
+    "CodeDraft": {
+      "title": "CodeDraft",
+      "description": "Saved code editor draft keyed by context and language.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["Java", "Python", "C", "C++", "JavaScript"]
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 25000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "language", "code", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Owner-isolated student profile and progress record."
+    },
+    "/students/{studentId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/LearningActivity" },
+      "description": "Student learning activity log entries."
+    },
+    "/students/{studentId}/drafts/{draftId}": {
+      "schema": { "$ref": "#/entities/CodeDraft" },
+      "description": "Student code editor drafts preserved across navigation."
+    }
+  }
+}

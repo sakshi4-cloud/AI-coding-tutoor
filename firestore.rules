@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Read-only startup connectivity check sentinel
+    match /test/connection {
+      allow get: if true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(studentId) {
+      return isSignedIn() && request.auth.uid == studentId;
+    }
+
+    function isValidExperience(val) {
+      return val in ['Complete Beginner', 'Beginner', 'Intermediate', 'Advanced'];
+    }
+
+    function isValidLanguage(val) {
+      return val in ['Java', 'Python', 'C', 'C++', 'JavaScript'];
+    }
+
+    function isValidPace(val) {
+      return val in ['Gentle & Thorough', 'Balanced', 'Accelerated'];
+    }
+
+    function isValidBoundedIdList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 80));
+    }
+
+    function isValidStudentProfile(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'qualification', 'academicYear', 'experienceLevel',
+          'preferredLanguage', 'learningGoals', 'learningPace',
+          'completedTopics', 'solvedProblemIds', 'attemptedProblemIds',
+          'streakDays', 'lastActiveDate', 'totalRuns', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'qualification', 'academicYear', 'experienceLevel',
+          'preferredLanguage', 'learningGoals', 'learningPace',
+          'completedTopics', 'solvedProblemIds', 'attemptedProblemIds',
+          'streakDays', 'lastActiveDate', 'totalRuns', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == studentId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.qualification is string && data.qualification.size() >= 1 && data.qualification.size() <= 120
+        && data.academicYear is string && data.academicYear.size() >= 1 && data.academicYear.size() <= 60
+        && isValidExperience(data.experienceLevel)
+        && isValidLanguage(data.preferredLanguage)
+        && data.learningGoals is string && data.learningGoals.size() >= 1 && data.learningGoals.size() <= 400
+        && isValidPace(data.learningPace)
+        && isValidBoundedIdList(data.completedTopics, 120)
+        && isValidBoundedIdList(data.solvedProblemIds, 150)
+        && isValidBoundedIdList(data.attemptedProblemIds, 150)
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && data.lastActiveDate is string && data.lastActiveDate.size() >= 1 && data.lastActiveDate.size() <= 20
+        && data.totalRuns is int && data.totalRuns >= 0 && data.totalRuns <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data, studentId) {
+      return data.keys().hasAll(['uid', 'type', 'title', 'detail', 'language', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'type', 'title', 'detail', 'language', 'createdAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == studentId
+        && data.type in [
+          'lesson_completed', 'problem_solved', 'problem_attempted',
+          'code_executed', 'debug_session', 'logic_session',
+          'interview_completed', 'doubt_asked'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.detail is string && data.detail.size() <= 400
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 30
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDraft(data, studentId) {
+      return data.keys().hasAll(['uid', 'language', 'code', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'language', 'code', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == studentId
+        && isValidLanguage(data.language)
+        && data.code is string && data.code.size() <= 25000
+        && data.updatedAt is timestamp;
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isOwner(studentId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(studentId)
+        && isOwner(studentId)
+        && isValidStudentProfile(incoming(), studentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(studentId)
+        && isOwner(studentId)
+        && isValidStudentProfile(incoming(), studentId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update onboarding profile settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'qualification', 'academicYear', 'experienceLevel',
+            'preferredLanguage', 'learningGoals', 'learningPace', 'updatedAt'
+          ]) ||
+          // Action: Record learning progress, streak, and problem status
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'completedTopics', 'solvedProblemIds', 'attemptedProblemIds',
+            'streakDays', 'lastActiveDate', 'totalRuns', 'preferredLanguage', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      match /activities/{activityId} {
+        allow get: if isValidId(studentId)
+          && isValidId(activityId)
+          && isOwner(studentId)
+          && get(/databases/$(database)/documents/students/$(studentId)).data.uid == request.auth.uid;
+
+        allow list: if isValidId(studentId)
+          && isOwner(studentId)
+          && existing().uid == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(studentId)
+          && isValidId(activityId)
+          && isOwner(studentId)
+          && isValidActivity(incoming(), studentId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/students/$(studentId)).data.uid == request.auth.uid;
+
+        allow update, delete: if false;
+      }
+
+      match /drafts/{draftId} {
+        allow get: if isValidId(studentId)
+          && isValidId(draftId)
+          && isOwner(studentId)
+          && get(/databases/$(database)/documents/students/$(studentId)).data.uid == request.auth.uid;
+
+        allow list: if isValidId(studentId)
+          && isOwner(studentId)
+          && existing().uid == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(studentId)
+          && isValidId(draftId)
+          && isOwner(studentId)
+          && isValidDraft(incoming(), studentId)
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/students/$(studentId)).data.uid == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(studentId)
+          && isValidId(draftId)
+          && isOwner(studentId)
+          && isValidDraft(incoming(), studentId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['language', 'code', 'updatedAt'])
+          && get(/databases/$(database)/documents/students/$(studentId)).data.uid == request.auth.uid;
+
+        allow delete: if false;
+      }
+    }
+  }
+}

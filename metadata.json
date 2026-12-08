@@ -1,0 +1,6 @@
+{
+  "name": "AI Code Tutor",
+  "description": "Personal AI programming teacher combining structured curricula, guided logic building, live code execution, intelligent debugging, and interview coaching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
